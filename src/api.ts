@@ -137,6 +137,9 @@ export type UploadRecord = {
 
 export type LyricsResponse = {
   source: "embedded" | "lrclib" | "none";
+  /** `lyrics` is LRC with line timestamps. */
+  synced: boolean;
+  instrumental: boolean;
   lyrics: string | null;
 };
 

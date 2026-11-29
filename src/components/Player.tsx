@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
-  AudioLines,
-  ChevronDown,
-  Disc3,
   Heart,
   ListMusic,
   Maximize2,
+  MicVocal,
   Pause,
   Pencil,
   Play,
@@ -18,14 +16,14 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 
 import { api, type Features, type SubsonicCredentials } from "@/api";
 import { useAuth } from "@/auth";
 import { AlbumEditDialog } from "@/components/AlbumEditDialog";
 import { TrackEditDialog } from "@/components/TrackEditDialog";
 import { Artwork } from "@/components/Artwork";
-import { Equalizer, Overlay, QueueRow, formatTime } from "@/components/player-parts";
+import { FullscreenPlayer, type FullscreenPanel } from "@/components/FullscreenPlayer";
+import { Equalizer, QueueRow, formatTime } from "@/components/player-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { canLibrary, P } from "@/permissions";
@@ -62,7 +60,8 @@ export function Player() {
   const { toast } = useToast();
   const [features, setFeatures] = useState<Features | null>(null);
   const [starred, setStarred] = useState<Set<string>>(new Set());
-  const [expanded, setExpanded] = useState(false);
+  // `panel: undefined` opens the fullscreen player on the last used panel.
+  const [expanded, setExpanded] = useState<{ panel?: FullscreenPanel | null } | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [trackEditOpen, setTrackEditOpen] = useState(false);
@@ -306,7 +305,7 @@ export function Player() {
     }
   };
 
-  const closeExpanded = () => setExpanded(false);
+  const closeExpanded = () => setExpanded(null);
 
   return (
     <>
@@ -320,7 +319,7 @@ export function Player() {
         <div className="mx-auto flex h-[72px] max-w-[1400px] items-center gap-2 px-3 md:gap-4 md:px-4">
           <button
             type="button"
-            onClick={() => setExpanded(true)}
+            onClick={() => setExpanded({})}
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-left transition-colors hover:bg-muted/60 md:w-64 md:flex-none"
           >
             <Artwork
@@ -499,6 +498,16 @@ export function Player() {
             <Button
               variant="ghost"
               size="icon"
+              onClick={() => setExpanded({ panel: "lyrics" })}
+              disabled={!track}
+              aria-label="Текст песни"
+              title="Текст песни"
+            >
+              <MicVocal className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setQueueOpen(true)}
               aria-label="Очередь"
               title="Очередь"
@@ -514,7 +523,7 @@ export function Player() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setExpanded(true)}
+              onClick={() => setExpanded({})}
               aria-label="Развернуть плеер"
               title="Развернуть плеер"
             >
@@ -525,219 +534,19 @@ export function Player() {
       </footer>
 
       {expanded && (
-        <Overlay onClose={closeExpanded}>
-          <div className="fixed inset-0 z-[100] overflow-y-auto bg-black text-white">
-            <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 pb-8 pt-4 md:px-8 md:pt-6">
-              <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={closeExpanded}
-                  className="inline-flex h-9 items-center gap-2 rounded-md border border-white/15 px-3 text-sm text-white/70 hover:text-white"
-                >
-                  <ChevronDown className="h-4 w-4" />
-                  Свернуть
-                </button>
-                <div className="flex items-center gap-1">
-                  {canEditTrack && track && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-white/20 bg-transparent text-white hover:bg-white/10"
-                      onClick={() => setTrackEditOpen(true)}
-                    >
-                      <Pencil className="mr-2 h-4 w-4" />
-                      Редактировать трек
-                    </Button>
-                  )}
-                  {canEditAlbum && track?.album_id && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-white/20 bg-transparent text-white hover:bg-white/10"
-                      onClick={() => setEditOpen(true)}
-                    >
-                      <Disc3 className="mr-2 h-4 w-4" />
-                      Редактировать альбом
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-white/70 hover:bg-white/10 hover:text-white"
-                    onClick={() => setQueueOpen(true)}
-                    aria-label="Очередь"
-                  >
-                    <ListMusic className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="mt-6 grid flex-1 items-center gap-8 md:mt-10 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:gap-14">
-                <div className="mx-auto w-full max-w-sm lg:mx-0">
-                  <Artwork
-                    albumId={track?.album_id}
-                    title={track?.album ?? "Обложка"}
-                    className="aspect-square w-full rounded-md"
-                    iconClassName="h-16 w-16"
-                  />
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-white/50">
-                    <AudioLines className="h-4 w-4" />
-                    {playing ? "Сейчас играет" : "Пауза"}
-                  </div>
-                  <h1 className="mt-3 text-balance text-3xl font-semibold tracking-tight md:text-5xl">
-                    {track?.title ?? "Ничего не играет"}
-                  </h1>
-                  <p className="mt-2 text-lg text-white/60">
-                    {track?.artist ?? "Выберите трек в библиотеке"}
-                  </p>
-                  {track?.album_id && (
-                    <Link
-                      to={`/albums/${track.album_id}`}
-                      onClick={closeExpanded}
-                      className="mt-1 inline-block text-sm text-white/50 hover:text-white"
-                    >
-                      {track.album}
-                      {track.album_year ? ` · ${track.album_year}` : ""}
-                    </Link>
-                  )}
-
-                  <div className="mt-8 flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-10 w-10 border-white/20 bg-transparent text-white hover:bg-white/10"
-                      onClick={toggleStar}
-                      disabled={!track}
-                      aria-label={isStarred ? "Убрать из избранного" : "В избранное"}
-                    >
-                      <Heart className={cn("h-5 w-5", isStarred && "fill-white")} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-11 w-11 text-white/70 hover:bg-white/10 hover:text-white"
-                      onClick={previous}
-                      disabled={!track}
-                      aria-label="Предыдущий трек"
-                    >
-                      <SkipBack className="h-5 w-5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      className="h-14 w-14 rounded-full bg-white text-black hover:bg-white/90"
-                      onClick={() => setPlaying(!playing)}
-                      disabled={!track}
-                      aria-label={playing ? "Пауза" : "Играть"}
-                    >
-                      {playing ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6" />}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-11 w-11 text-white/70 hover:bg-white/10 hover:text-white"
-                      onClick={next}
-                      disabled={!track}
-                      aria-label="Следующий трек"
-                    >
-                      <SkipForward className="h-5 w-5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={cn("h-10 w-10 text-white/70 hover:bg-white/10 hover:text-white", shuffle && "bg-white/10 text-white")}
-                      onClick={toggleShuffle}
-                      aria-label="Перемешать"
-                    >
-                      <Shuffle className="h-5 w-5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={cn("h-10 w-10 text-white/70 hover:bg-white/10 hover:text-white", repeat !== "off" && "bg-white/10 text-white")}
-                      onClick={cycleRepeat}
-                      aria-label="Повтор"
-                    >
-                      {repeat === "one" ? <Repeat1 className="h-5 w-5" /> : <Repeat className="h-5 w-5" />}
-                    </Button>
-                  </div>
-
-                  <div className="mt-6 flex items-center gap-3 text-xs tabular-nums text-white/50">
-                    <span className="w-9 text-right">{formatTime(currentTime)}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={duration || 0}
-                      step={0.1}
-                      value={Math.min(currentTime, duration || 0)}
-                      onChange={(event) => seek(Number(event.target.value))}
-                      disabled={!track || duration === 0}
-                      className="mc-range mc-range-dark"
-                      style={rangeStyle}
-                      aria-label="Позиция"
-                    />
-                    <span className="w-9">{formatTime(duration)}</span>
-                  </div>
-
-                  <div className="mt-4 hidden items-center gap-2 md:flex">
-                    <button
-                      type="button"
-                      onClick={toggleMute}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-white"
-                      aria-label={volume === 0 ? "Включить звук" : "Выключить звук"}
-                    >
-                      {volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                    </button>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={volume}
-                      onChange={(event) => setVolume(Number(event.target.value))}
-                      className="mc-range mc-range-dark w-32"
-                      style={volumeStyle}
-                      aria-label="Громкость"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {queue.length > 0 && (
-                <section className="mt-10 border-t border-white/10 pt-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-sm font-semibold text-white/80">
-                      Далее <span className="text-white/40">· {queue.length}</span>
-                    </h2>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-white/50 hover:bg-white/10 hover:text-white"
-                      onClick={clearQueue}
-                    >
-                      Очистить
-                    </Button>
-                  </div>
-                  <div className="mt-3 max-h-72 space-y-0.5 overflow-y-auto pr-1">
-                    {queue.map((item, position) => (
-                      <QueueRow
-                        key={`${item.id}-${position}`}
-                        track={item}
-                        active={position === index}
-                        playing={playing}
-                        onClick={() => playAt(position)}
-                        onRemove={() => removeAt(position)}
-                        dark
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-            </div>
-          </div>
-        </Overlay>
+        <FullscreenPlayer
+          audioRef={audioRef}
+          initialPanel={expanded.panel}
+          isStarred={isStarred}
+          canEditTrack={canEditTrack}
+          canEditAlbum={canEditAlbum}
+          onClose={closeExpanded}
+          onSeek={seek}
+          onToggleStar={toggleStar}
+          onToggleMute={toggleMute}
+          onEditTrack={() => setTrackEditOpen(true)}
+          onEditAlbum={() => setEditOpen(true)}
+        />
       )}
 
       <Dialog
