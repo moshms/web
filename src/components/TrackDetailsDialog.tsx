@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 
 import { api, ApiError, type LyricsResponse, type Track } from "@/api";
 import { Dialog } from "@/components/ui/dialog";
+import { stripLrc } from "@/lib/lrc";
 
 type TrackDetails = Track & {
   year: number;
@@ -93,7 +94,9 @@ export function TrackDetailsDialog({
           <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Текст{lyrics?.source === "lrclib" ? " · LRCLIB" : ""}
           </p>
-          <p className="whitespace-pre-line text-sm">{lyrics?.lyrics ?? track?.lyrics}</p>
+          <p className="whitespace-pre-line text-sm">
+            {stripLrc(lyrics?.lyrics ?? track?.lyrics ?? "")}
+          </p>
         </div>
       )}
       {!lyrics?.lyrics && !track?.lyrics && (
